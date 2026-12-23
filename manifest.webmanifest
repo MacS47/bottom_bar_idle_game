@@ -1,0 +1,14 @@
+{
+  "name": "Horda Eterna",
+  "short_name": "Horda Eterna",
+  "description": "Um idle RPG infinito que continua mesmo quando você sai.",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#111610",
+  "theme_color": "#111610",
+  "icons": [
+    { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

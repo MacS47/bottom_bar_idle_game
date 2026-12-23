@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111610">
+  <meta name="description" content="Horda Eterna: um RPG idle infinito que continua mesmo quando você sai.">
+  <title>Horda Eterna • Idle RPG</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <svg class="svg-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <symbol id="i-sword" viewBox="0 0 24 24"><path d="M14.5 3.5 21 3l-.5 6.5-9 9-4-4 7-11ZM3 21l4-4m-2-2 4 4m-4 1 2-2m8-9 2 2"/></symbol>
+      <symbol id="i-heart" viewBox="0 0 24 24"><path d="M20.8 8.7c0 4.1-8.8 9.8-8.8 9.8S3.2 12.8 3.2 8.7A4.7 4.7 0 0 1 12 6.4a4.7 4.7 0 0 1 8.8 2.3Z"/><path d="M5 11h4l1.5-3 3 6 1.5-3h4"/></symbol>
+      <symbol id="i-speed" viewBox="0 0 24 24"><path d="M13 2 4 13h7l-1 9 10-12h-7l1-8ZM2 6h4M1 18h4"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="M12 7v10m-4-5h8"/></symbol>
+      <symbol id="i-coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15 8h-4.5a2 2 0 0 0 0 4h3a2 2 0 0 1 0 4H9m3-10v12"/></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 2v6m0 8v6M2 12h6m8 0h6M5 5l4 4m6 6 4 4m0-14-4 4m-6 6-4 4"/><circle cx="12" cy="12" r="2"/></symbol>
+      <symbol id="i-bag" viewBox="0 0 24 24"><path d="M8 7V5a4 4 0 0 1 8 0v2m-10 0h12l3 13H3L6 7Zm4 5h4m-2-2v4"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+      <symbol id="i-skull" viewBox="0 0 24 24"><path d="M7 19v-2a8 8 0 1 1 10 0v2H7Zm3 0v3m4-3v3"/><circle cx="9" cy="11" r="1"/><circle cx="15" cy="11" r="1"/><path d="m11 15 1-1 1 1"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+      <symbol id="i-goblin" viewBox="0 0 100 100"><path fill="#263a2a" d="M19 97c2-22 10-32 31-32s29 10 31 32Z"/><path fill="#607c42" d="M32 69 22 77l10 20h36l10-20-10-8-18 6Z"/><path fill="#92b85f" d="M29 43 10 35l5 20 17 8m39-20 19-8-5 20-17 8"/><path fill="#b9e878" d="M29 35c0-14 42-14 42 0v21c0 14-12 22-21 22s-21-8-21-22V35Z"/><path fill="#638c42" d="M29 43h9v8h-9zm33 0h9v8h-9z"/><path fill="#1b2b1c" d="M35 46h5v7h-5zm25 0h5v7h-5z"/><path fill="#edf1a0" d="M38 60h24l-4 7H42Z"/><path fill="#fff9bc" d="m39 60 3 7 2-7m12 0-3 7-2-7"/><path fill="#49623b" d="M29 39c-3-16 11-24 23-24 12 0 22 8 20 20l-9-3-5-5-8 5-13-1-8 8Z"/><path fill="#e0d18e" d="m25 80 8 3-2 14h-7zm50 0-8 3 2 14h7z"/><path fill="#2b3b28" d="M39 77h22v8H39z"/><path fill="#e8c66d" d="M47 76h6v10h-6z"/></symbol>
+      <symbol id="i-elf" viewBox="0 0 100 100"><path fill="#2b2240" d="M16 97c4-21 13-31 34-31s30 10 34 31Z"/><path fill="#514477" d="M29 71 20 80l12 17h36l12-17-9-9-21 7Z"/><path fill="#b0a0ee" d="M30 40 8 30l9 24 15 7m38-21 22-10-9 24-15 7"/><path fill="#c5b8ff" d="M29 34c0-12 42-12 42 0v23c0 13-12 21-21 21s-21-8-21-21V34Z"/><path fill="#332750" d="M28 44h15v7H28zm29 0h15v7H57z"/><path fill="#f4e4ff" d="M33 44h7v4h-7zm27 0h7v4h-7z"/><path fill="#4f3d76" d="M43 64h14l-7 3Z"/><path fill="#40345e" d="M27 42c-5-21 10-30 23-30 14 0 29 10 23 30l-7-8-2-9-14 7-14-3-4 14Z"/><path fill="#9f86ff" d="M25 77 39 90l11-11 11 11 14-13-9 20H34Z"/><path fill="#e3cbff" d="M47 84h6v8h-6z"/></symbol>
+      <symbol id="i-orc" viewBox="0 0 100 100"><path fill="#422d28" d="M15 97c3-21 14-31 35-31s32 10 35 31Z"/><path fill="#7a4d3c" d="M29 70 19 80l13 17h36l13-17-10-10-21 6Z"/><path fill="#d39265" d="M28 43 8 34l7 23 16 8m41-22 20-9-7 23-16 8"/><path fill="#efa578" d="M28 34c0-13 44-13 44 0v23c0 15-13 23-22 23S28 72 28 57V34Z"/><path fill="#603c36" d="M28 43h16v10H28zm28 0h16v10H56z"/><path fill="#f3e4a0" d="M33 46h7v5h-7zm27 0h7v5h-7z"/><path fill="#573a34" d="M38 61h24l-4 8H42Z"/><path fill="#ffedca" d="m36 60 3 12 4-10m21-2-3 12-4-10"/><path fill="#4d3834" d="M27 39c-3-17 9-25 23-25s26 8 23 25l-12-8-11 2-11-2Z"/><path fill="#f1bc76" d="m27 78 12 7-6 12H22zm46 0-12 7 6 12h11z"/><path fill="#f4b977" d="M42 79h16v5H42z"/><path fill="#3a2d2b" d="M47 80h6v11h-6z"/></symbol>
+      <symbol id="i-hero" viewBox="0 0 100 100"><path fill="#203b32" d="M15 97c4-24 15-31 35-31s31 7 35 31Z"/><path fill="#446a56" d="M29 69 19 81l11 16h40l11-16-10-12-21 8Z"/><path fill="#e1a87b" d="M30 35h40v23c0 12-10 20-20 20S30 70 30 58Z"/><path fill="#2b3d33" d="M28 43h44V31l-10-10H37L27 31v12Z"/><path fill="#7c9a76" d="M28 34h44v6H28zm18-16h8v18h-8z"/><path fill="#b6d895" d="M45 15h10v10H45z"/><path fill="#3d3c2f" d="M34 48h10v7H34zm22 0h10v7H56z"/><path fill="#f9edb3" d="M37 49h4v3h-4zm22 0h4v3h-4z"/><path fill="#8b5d4c" d="M43 64h14v3H43z"/><path fill="#d1b478" d="M33 77h34v6H33z"/><path fill="#e8cd82" d="M47 76h6v10h-6z"/><path fill="#2c4439" d="M22 79h9v18h-9zm47 0h9v18h-9z"/><path fill="#b6d895" d="M17 74h10v7H17zm56 0h10v7H73z"/><path fill="#e8d99d" d="M82 68h4v29h-4z"/><path fill="#d0d6a0" d="m84 54 5 13H79Z"/><path fill="#b3a568" d="M75 83h18v4H75z"/></symbol>
+    </defs>
+  </svg>
+
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand" href="./" aria-label="Horda Eterna, início"><span class="brand-mark"><svg><use href="#i-sword"></use></svg></span><span>HORDA<span>ETERNA</span><small>UM IDLE RPG INFINITO</small></span></a>
+      <div class="top-right"><span class="connection" id="connection"><i></i><span>Salvamento automático</span></span><button class="icon-button" id="help-button" title="Como jogar" aria-label="Como jogar">?</button></div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="intro"><div><div class="eyebrow"><span></span> A BATALHA NUNCA TERMINA</div><h1>Uma horda por vez<span>.</span></h1><p>Enfrente monstros, junte tesouros e fique mais forte. Mesmo quando você não está aqui.</p></div><div class="cycle"><svg><use href="#i-spark"></use></svg><div><small>CICLO ATUAL</small><strong id="cycle">01</strong></div></div></section>
+
+    <div class="layout">
+      <aside class="left-column">
+        <section class="panel hero-panel"><div class="panel-heading"><div><span class="eyebrow small">SEU AVENTUREIRO</span><h2>O Errante</h2></div><span class="level-tag">NV. <b id="player-level">1</b></span></div>
+          <div class="hero-profile"><div class="portrait"><svg><use href="#i-hero"></use></svg></div><div><strong>Sobrevivente</strong><small>De onde tudo começa.</small><div class="hero-health"><svg><use href="#i-heart"></use></svg><span id="hero-health">65 / 65</span></div></div></div>
+          <div class="bar health"><i id="hero-health-bar"></i></div>
+          <div class="xp-caption"><span>Experiência</span><span id="xp-text">0 / 24</span></div><div class="bar xp"><i id="xp-bar"></i></div>
+          <div class="stats"><div><svg><use href="#i-sword"></use></svg><span>Dano<small>por ataque</small></span><strong id="attack-stat">6</strong></div><div><svg><use href="#i-speed"></use></svg><span>Velocidade<small>ataque automático</small></span><strong id="speed-stat">1.45s</strong></div><div><svg><use href="#i-skull"></use></svg><span>Abatidos<small>desde o início</small></span><strong id="kills-stat">0</strong></div></div>
+        </section>
+
+        <section class="panel upgrade-panel"><div class="panel-heading"><div><span class="eyebrow small">INVISTA EM SI MESMO</span><h2>Melhorias</h2></div><svg class="heading-icon"><use href="#i-spark"></use></svg></div><div id="upgrades"></div></section>
+      </aside>
+
+      <section class="center-column">
+        <section class="panel battle-panel"><div class="battle-heading"><div><span class="eyebrow small"><i></i> CAMPO DE BATALHA</span><h2 id="battle-title">Floresta dos Goblins</h2></div><div class="horde-number"><small>HORDA</small><strong id="horde-number">001</strong></div></div>
+          <div class="strategy"><div class="mode-switch" role="group" aria-label="Modo de combate"><button id="mode-farm" type="button" aria-pressed="false">Farmar</button><button id="mode-advance" type="button" aria-pressed="true">Avançar</button></div><div class="risk" id="risk"><strong id="risk-label">Risco: baixo</strong><small id="risk-detail"></small></div></div><div class="retreat-note" id="retreat-note" hidden></div>
+          <div class="battlefield" id="battlefield"><div class="moon"></div><div class="ridge ridge-back"></div><div class="ridge ridge-middle"></div><div class="ridge ridge-front"></div><div class="ground"></div><div class="grass grass-one"></div><div class="grass grass-two"></div><div class="grass grass-three"></div><div class="firefly fly-one"></div><div class="firefly fly-two"></div><div class="firefly fly-three"></div><span class="scene-label"><i></i> <span id="scene-label">FLORESTA SOMBRIA</span></span>
+            <div class="fighter hero-fighter" id="hero-fighter"><svg><use href="#i-hero"></use></svg><span class="fighter-shadow"></span></div><div class="fighter enemy-fighter" id="enemy-fighter"><svg><use id="enemy-art" href="#i-goblin"></use></svg><span class="fighter-shadow"></span></div><div class="damage-text" id="damage-text"></div><div class="versus">×</div><div class="combat-label"><span id="combat-label">O combate é automático</span><small>ou clique para atacar mais rápido</small></div><div class="boss-warning" id="boss-warning" hidden></div>
+          </div>
+          <div class="enemy-info"><div class="enemy-name"><div class="enemy-avatar" id="enemy-avatar"><svg><use id="enemy-avatar-art" href="#i-goblin"></use></svg></div><div><strong id="enemy-name">Goblin</strong><small id="enemy-description">Nível 1 • Inimigo 1 de 5</small></div></div><div class="enemy-health"><span id="enemy-health">17 / 17</span><div class="bar enemy"><i id="enemy-health-bar"></i></div></div></div>
+          <div class="horde-progress"><div><span>Progresso da horda</span><strong id="horde-count">0 / 5</strong></div><div class="horde-dots" id="horde-dots"></div></div>
+          <div class="combat-actions"><button class="attack-button" id="attack-button"><svg><use href="#i-sword"></use></svg><span>ATACAR AGORA</span><kbd>ESPAÇO</kbd></button><button class="defend-button" id="defend-button" type="button" title="Bloquear golpe pesado"><svg><use href="#i-shield"></use></svg><span id="defend-label">Bloquear</span><kbd>D</kbd></button></div><label class="auto-block"><input type="checkbox" id="auto-block"><span>Bloqueio automático para jogar offline</span></label>
+        </section>
+
+        <section class="panel route-panel"><div class="panel-heading"><div><span class="eyebrow small">A CAMINHADA É LONGA</span><h2>Rota dos inimigos</h2></div><span class="route-count" id="route-count">01 / 96</span></div><div class="enemy-route" id="enemy-route"></div><div class="level-track" id="level-track"></div><div class="route-note"><span><i></i> Progresso é salvo automaticamente.</span><span>32 níveis por inimigo</span></div></section>
+      </section>
+
+      <aside class="right-column">
+        <section class="panel treasury-panel"><div class="panel-heading"><div><span class="eyebrow small">TODO GOLPE VALE A PENA</span><h2>Tesouro</h2></div><svg class="heading-icon"><use href="#i-coin"></use></svg></div><div class="gold"><span class="gold-icon"><svg><use href="#i-coin"></use></svg></span><div><strong id="gold">0</strong><small>OURO ACUMULADO</small></div></div><div class="treasury-footer"><svg><use href="#i-clock"></use></svg><span>Ganhe ouro e itens enquanto estiver fora.</span></div></section>
+
+        <section class="panel inventory-panel"><div class="panel-heading"><div><span class="eyebrow small">O QUE VOCÊ ENCONTROU</span><h2>Inventário</h2></div><span class="inventory-count" id="inventory-count">0</span></div><div class="inventory-tabs" role="tablist" aria-label="Inventário"><button id="tab-items" class="active" type="button" role="tab" aria-selected="true" aria-controls="items">Itens</button><button id="tab-log" type="button" role="tab" aria-selected="false" aria-controls="log">Registro</button></div><div id="items" role="tabpanel" aria-labelledby="tab-items"></div><div id="log" role="tabpanel" aria-labelledby="tab-log" hidden></div></section>
+      </aside>
+    </div>
+
+    <footer class="bottom-bar"><div><span class="live-dot"></span><span id="bottom-status">O mundo continua enquanto você descansa.</span></div><div><span>FEITO PARA DURAR.</span><span class="footer-divider"></span><span>v1.0</span></div></footer>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <dialog id="help-dialog"><button class="dialog-close icon-button" id="help-close" aria-label="Fechar">×</button><span class="eyebrow"><span></span> GUIA DO AVENTUREIRO</span><h2>Bem-vindo à Horda Eterna<span>.</span></h2><p>Você ataca automaticamente. Clique em <strong>Atacar agora</strong> ou pressione <strong>Espaço</strong> para atacar manualmente sem esperar o próximo golpe.</p><p><strong>Farmar</strong> repete a horda selecionada para ganhar ouro e itens, com 25% da experiência. <strong>Avançar</strong> enfrenta a próxima horda com experiência integral. Cada tipo tem 32 níveis: <strong>Goblin → Elfo negro → Orc</strong>.</p><p>Nos níveis <strong>8, 16, 24 e 32</strong>, o quinto inimigo é um chefe. No primeiro ataque e depois a cada terceiro, ele prepara um golpe pesado: espere o aviso e pressione <strong>D</strong> ou <strong>Bloquear</strong> na janela final de um segundo para reduzir o dano em 70%. A recarga é de 15 segundos; o bloqueio automático é opcional e funciona offline.</p><p>Gaste ouro em melhorias e equipe itens encontrados em combate. A primeira vitória sobre cada chefe por ciclo concede um item raro ou melhor. Após duas derrotas em Avançar, você recua uma horda e volta a Farmar; seu ouro, nível e equipamentos são mantidos.</p><p>Seu progresso é salvo neste navegador. Ao voltar, você recebe automaticamente os ganhos do tempo ausente, sem limite de horas. Após a primeira visita, o jogo também funciona offline.</p><button class="attack-button" id="help-ok">ENTENDI</button></dialog>
+  <script type="module" src="./game.js"></script>
+</body>
+</html>
