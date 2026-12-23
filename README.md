@@ -20,6 +20,14 @@ Também é possível servir a pasta por qualquer servidor estático. Depois da p
 
 O plano de evolução e os critérios de balanceamento estão em [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md).
 
+## Arte e interface
+
+A interface apresenta os painéis no topo e a cena em largura total na parte inferior. O contêiner de combate permanece fixo na borda inferior enquanto as estatísticas são exibidas e sobe naturalmente no fim da página para abrir espaço aos anúncios e ao rodapé. A cena usa Canvas com pixels nítidos, camadas horizontais e entrada de inimigos, sem modificar o combate. O HUD, os controles e os indicadores ficam dentro da cena. Os personagens e ícones usam o atlas CC0 de Kenney; o pacote original está em `kenney_micro-roguelike/` e sua licença está em `kenney_micro-roguelike/License.txt`.
+
+Para substituir os sprites padrão por animações licenciadas, coloque os arquivos em `assets/` e configure `SPRITES` em [sprites.js](./sprites.js). Cada animação pode ter `src`, `width`, `height`, `frames`, `fps`, `row`, `sheetHeight`, `scale`, `facing` e `loop`. Use `idle`, `walk`, `attack`, `hit`, `death` e `block` como estados; o adaptador usa `idle` quando o estado específico não existir. Animações podem compartilhar um arquivo em linhas diferentes usando `row` e `sheetHeight`; `death` não repete por padrão. Os arquivos locais são servidos pelo servidor e armazenados no cache quando usados. O espaço de publicidade é reservado e não carrega scripts de terceiros.
+
+A fonte [Pixelify Sans](https://fonts.google.com/specimen/Pixelify+Sans) é usada em todo o projeto e servida localmente em `assets/fonts/`. A licença SIL Open Font License acompanha os arquivos em `assets/fonts/OFL.txt`.
+
 ## Como funciona
 
 - O combate é automático; clicar no campo ou em **Atacar agora**, ou pressionar **Espaço**, causa um golpe manual (limite de um a cada 300 ms).
@@ -29,3 +37,5 @@ O plano de evolução e os critérios de balanceamento estão em [IMPLEMENTATION
 - Itens têm quatro raridades e três espaços de equipamento: arma, armadura e amuleto. Um item melhor é equipado automaticamente; é possível escolher outro no inventário. O inventário guarda até 60 itens e descarta o item não equipado mais fraco se ficar cheio.
 - O jogador recupera 25% da vida ao concluir uma horda e 15% ao subir de nível. Ao cair, retorna em seis segundos; após duas quedas em Avançar, recua uma horda e muda para Farmar, sem perder ouro, itens ou níveis. Escolha Avançar novamente para tentar o marco.
 - O tempo ausente é calculado por eventos, com o mesmo combate e as mesmas probabilidades de drop do jogo aberto. Não há limite de horas offline. O último progresso é salvo ao ocultar ou sair da página e periodicamente enquanto ela está aberta.
+- Melhorias especializadas aumentam dano contra um tipo de inimigo, reduzem golpes pesados ou recuperam mais vida entre hordas. Itens incomuns ou melhores podem trazer efeitos: ouro extra em Farmar, resistência contra elfos ou dano após bloquear. A comparação do inventário soma oito pontos por efeito, além do valor base; equipamentos podem ser trocados manualmente e o autoequipamento pode ser desligado.
+- Contratos opcionais concedem ouro e um título cosmético ao serem resgatados: primeiro chefe, três chefes no ciclo atual e dez orcs no total. O contrato de ciclo pode ser concluído novamente no próximo ciclo; os demais são únicos. Nenhuma sequência diária é obrigatória.

@@ -7,7 +7,24 @@ export const ENEMIES = [
 export const UPGRADES = [
   { id: 'attack', name: 'Lâmina afiada', description: '+4 de dano por golpe', base: 15, growth: 1.62, icon: 'sword' },
   { id: 'speed', name: 'Mãos rápidas', description: '−6% no intervalo de ataque', base: 25, growth: 1.65, icon: 'speed' },
-  { id: 'health', name: 'Pele de ferro', description: '+15 de vida máxima', base: 20, growth: 1.55, icon: 'heart' }
+  { id: 'health', name: 'Pele de ferro', description: '+15 de vida máxima', base: 20, growth: 1.55, icon: 'heart' },
+  { id: 'goblinHunter', name: 'Caçador de goblins', description: '+10% de dano contra goblins', base: 35, growth: 1.7, icon: 'sword' },
+  { id: 'elfHunter', name: 'Caçador de elfos', description: '+10% de dano contra elfos', base: 45, growth: 1.7, icon: 'sword' },
+  { id: 'orcHunter', name: 'Caçador de orcs', description: '+10% de dano contra orcs', base: 55, growth: 1.7, icon: 'sword' },
+  { id: 'resistance', name: 'Escudo de batalha', description: '−8% no dano de golpes pesados', base: 40, growth: 1.65, icon: 'shield', cap: 8 },
+  { id: 'recovery', name: 'Segundo fôlego', description: '+5% de vida entre hordas', base: 35, growth: 1.6, icon: 'heart', cap: 10 }
+];
+
+export const EFFECTS = {
+  farmGold: { name: 'Saques de ouro', description: '+15% de ouro em Farmar', slot: 'charm' },
+  elfGuard: { name: 'Guarda sombria', description: '−15% no dano de elfos', slot: 'armor' },
+  blockDamage: { name: 'Contra-ataque', description: '+25% de dano por 3s após bloquear', slot: 'weapon' }
+};
+
+export const CONTRACTS = [
+  { id: 'firstBoss', name: 'Primeiro chefe', description: 'Vença seu primeiro chefe.', target: 1, gold: 100, title: 'Caçador de chefes' },
+  { id: 'cycleBosses', name: 'Chefes do ciclo', description: 'Vença três chefes no ciclo atual.', target: 3, gold: 250, title: 'Quebra-hordas' },
+  { id: 'orcs', name: 'Caçada aos orcs', description: 'Derrote 10 orcs no total.', target: 10, gold: 150, title: 'Aço contra orcs' }
 ];
 
 const RARITIES = [
@@ -41,9 +58,10 @@ export function newGame(now = Date.now()) {
   return {
     version: 1, gold: 0, level: 1, xp: 0, totalKills: 0, clearedHordes: 0, stage: 0, cycle: 1,
     enemyIndex: 0, enemyHp: 17, heroHp: 65, heroTimer: 0, enemyTimer: 2.6, respawnTimer: 0,
-    deaths: 0, upgrades: { attack: 0, speed: 0, health: 0 }, inventory: [], equipped: {},
+    deaths: 0, upgrades: Object.fromEntries(UPGRADES.map(upgrade => [upgrade.id, 0])), inventory: [], equipped: {},
     log: [], lastUpdate: now, lastManual: 0, lootId: 0, offline: null, mode: 'advance', frontier: 0,
-    bossWins: [], bossAttack: 0, blockCooldown: 0, blockTimer: 0, autoBlock: false, lastRetreat: ''
+    bossWins: [], bossAttack: 0, blockCooldown: 0, blockTimer: 0, autoBlock: false, lastRetreat: '',
+    afterBlock: 0, killsByEnemy: { goblin: 0, elf: 0, orc: 0 }, claimedContracts: [], activeTitle: '', autoEquip: true
   };
 }
 
@@ -76,6 +94,7 @@ export function block(state) {
   if (!canBlock(state)) return false;
   state.blockTimer = BLOCK_WINDOW;
   state.blockCooldown = BLOCK_COOLDOWN;
+  state.afterBlock = 3;
   return true;
 }
 
@@ -99,11 +118,12 @@ export function setMode(state, mode) {
 export function riskAssessment(state, stage = state.stage) {
   const enemy = currentEnemy({ ...state, enemyIndex: hordeSize - 1 }, stage);
   const player = stats(state);
-  const hitCount = Math.ceil(enemy.maxHp / player.attack);
+  const hitCount = Math.ceil(enemy.maxHp / attackPower(state, enemy, false));
   const hits = Math.max(0, Math.ceil((hitCount - 1) * player.speed / enemy.speed));
-  const incoming = hits * enemy.damage + (enemy.boss ? Math.floor((hits + 2) / 3) * enemy.damage : 0);
-  const ratio = incoming / (player.maxHp * 0.75);
-  return { label: ratio < 0.3 ? 'Baixo' : ratio < 0.7 ? 'Médio' : 'Alto', enemy, hits, incoming, ratio };
+  const heavy = enemy.boss ? Math.floor((hits + 2) / 3) : 0;
+  const incoming = (hits - heavy) * enemyDamage(state, enemy, false) + heavy * enemyDamage(state, enemy, true);
+  const ratio = incoming / Math.max(1, state.heroHp);
+  return { label: ratio < 0.3 ? 'Baixo' : ratio < 0.7 ? 'Médio' : 'Alto', enemy, hits, incoming, ratio, dps: attackPower(state, enemy, false) / player.speed };
 }
 
 function resetHorde(state) {
@@ -132,8 +152,54 @@ export function stats(state) {
   };
 }
 
+function equippedItems(state) {
+  return Object.values(state.equipped).map(id => state.inventory.find(item => item.id === id)).filter(Boolean);
+}
+
+export function hasEffect(state, effect) {
+  return equippedItems(state).some(item => item.effect === effect);
+}
+
+export function attackPower(state, enemy = currentEnemy(state), includeTransient = true) {
+  const specialization = enemy.id === 'goblin' ? 'goblinHunter' : enemy.id === 'elf' ? 'elfHunter' : 'orcHunter';
+  const factor = 1 + (state.upgrades[specialization] || 0) * 0.1 + (includeTransient && state.afterBlock > 0 && hasEffect(state, 'blockDamage') ? 0.25 : 0);
+  return Math.max(1, Math.round(stats(state).attack * factor));
+}
+
+export function enemyDamage(state, enemy = currentEnemy(state), heavy = false) {
+  const resistance = 1 - Math.min(0.64, (state.upgrades.resistance || 0) * 0.08);
+  const guard = enemy.id === 'elf' && hasEffect(state, 'elfGuard') ? 0.85 : 1;
+  return Math.max(1, Math.round(enemy.damage * (heavy ? 2 : 1) * (heavy ? resistance : 1) * guard));
+}
+
+export function itemScore(item) {
+  return item.power + (EFFECTS[item.effect] ? 8 : 0);
+}
+
+export function contractProgress(state, id) {
+  if (id === 'firstBoss') return Math.min(1, state.bossWins.length);
+  if (id === 'cycleBosses') return Math.min(3, state.bossWins.filter(key => key.startsWith(`${state.cycle}:`)).length);
+  if (id === 'orcs') return Math.min(10, state.killsByEnemy.orc || 0);
+  return 0;
+}
+
+export function contractKey(state, id) {
+  return id === 'cycleBosses' ? `${id}:${state.cycle}` : id;
+}
+
+export function claimContract(state, id) {
+  const contract = CONTRACTS.find(entry => entry.id === id);
+  if (!contract || state.claimedContracts.includes(contractKey(state, id)) || contractProgress(state, id) < contract.target) return false;
+  state.claimedContracts.push(contractKey(state, id));
+  state.gold += contract.gold;
+  state.activeTitle = contract.title;
+  addLog(state, `Contrato concluído: ${contract.name}. +${contract.gold} ouro e título ${contract.title}!`, 'level');
+  return true;
+}
+
 export function upgradeCost(state, id) {
   const upgrade = UPGRADES.find(item => item.id === id);
+  if (upgrade?.cap !== undefined && state.upgrades[id] >= upgrade.cap) return Infinity;
   return upgrade ? Math.ceil(upgrade.base * upgrade.growth ** state.upgrades[id]) : Infinity;
 }
 
@@ -141,6 +207,7 @@ export function buyUpgrade(state, id) {
   const cost = upgradeCost(state, id);
   if (!Number.isFinite(cost) || state.gold < cost) return false;
   if (id === 'speed' && stats(state).speed <= 0.45) return false;
+  if (UPGRADES.find(item => item.id === id)?.cap <= state.upgrades[id]) return false;
   const oldMax = stats(state).maxHp;
   state.gold -= cost;
   state.upgrades[id]++;
@@ -180,6 +247,7 @@ function dropItem(state, enemy, random, reward, minimumRare = false) {
     name: `${SLOTS[slot].prefixes[ENEMIES.findIndex(entry => entry.id === enemy.id)]} ${['do saqueador', 'das sombras', 'de guerra'][ENEMIES.findIndex(entry => entry.id === enemy.id)]}`,
     level: enemy.level
   };
+  if (RARITIES.indexOf(quality) >= 1) item.effect = slot === 'weapon' ? 'blockDamage' : slot === 'armor' ? 'elfGuard' : 'farmGold';
   if (state.inventory.length >= MAX_INVENTORY) {
     const removable = state.inventory.filter(entry => state.equipped[entry.slot] !== entry.id)
       .sort((a, b) => (RARITIES.findIndex(entry => entry.id === a.rarity) - RARITIES.findIndex(entry => entry.id === b.rarity)) || a.power - b.power)[0];
@@ -190,7 +258,7 @@ function dropItem(state, enemy, random, reward, minimumRare = false) {
   if (reward) reward.items++;
   addLog(state, `Você encontrou ${item.name} (${quality.name})!`, 'loot');
   const equipped = state.inventory.find(entry => entry.id === state.equipped[slot]);
-  if (!equipped || item.power > equipped.power) equipItem(state, item.id, false);
+  if (state.autoEquip && (!equipped || itemScore(item) > itemScore(equipped))) equipItem(state, item.id, false);
 }
 
 export function equipItem(state, id, notify = true) {
@@ -205,10 +273,12 @@ export function equipItem(state, id, notify = true) {
 
 function award(state, enemy, random, reward) {
   const xp = state.mode === 'farm' ? Math.max(1, Math.floor(enemy.xp * 0.25)) : enemy.xp;
-  state.gold += enemy.gold;
+  const gold = enemy.gold + (state.mode === 'farm' && hasEffect(state, 'farmGold') ? Math.ceil(enemy.gold * 0.15) : 0);
+  state.gold += gold;
   state.xp += xp;
   state.totalKills++;
-  if (reward) { reward.gold += enemy.gold; reward.kills++; reward.xp += xp; }
+  state.killsByEnemy[enemy.id] = (state.killsByEnemy[enemy.id] || 0) + 1;
+  if (reward) { reward.gold += gold; reward.kills++; reward.xp += xp; }
   while (state.xp >= xpNeeded(state.level)) {
     state.xp -= xpNeeded(state.level);
     state.level++;
@@ -245,7 +315,7 @@ function nextHorde(state, reward) {
   }
   const enemy = currentEnemy(state);
   state.enemyHp = enemy.maxHp;
-  state.heroHp = Math.min(stats(state).maxHp, state.heroHp + Math.ceil(stats(state).maxHp * 0.25));
+  state.heroHp = Math.min(stats(state).maxHp, state.heroHp + Math.ceil(stats(state).maxHp * Math.min(0.75, 0.25 + (state.upgrades.recovery || 0) * 0.05)));
   state.enemyTimer = enemy.speed;
   if (state.mode === 'advance' && state.stage % 32 === 0 && state.stage !== 0) addLog(state, `Novo inimigo: ${enemy.name}!`, 'stage');
   else if (state.mode === 'advance' && isBossLevel(enemy.level)) addLog(state, `Chefe à frente: ${enemy.name} nível ${enemy.level}.`, 'stage');
@@ -254,7 +324,7 @@ function nextHorde(state, reward) {
 export function attack(state, random = Math.random, reward = null) {
   if (state.respawnTimer > 0 || state.enemyHp <= 0) return false;
   const enemy = currentEnemy(state);
-  state.enemyHp = Math.max(0, state.enemyHp - stats(state).attack);
+  state.enemyHp = Math.max(0, state.enemyHp - attackPower(state, enemy));
   if (state.enemyHp === 0) {
     award(state, enemy, random, reward);
     state.enemyIndex++;
@@ -290,6 +360,7 @@ export function advance(state, seconds, random = Math.random, reward = null) {
       remaining -= step;
       state.respawnTimer = Math.max(0, state.respawnTimer - step);
       state.blockCooldown = Math.max(0, state.blockCooldown - step);
+      state.afterBlock = Math.max(0, state.afterBlock - step);
       if (state.respawnTimer <= 0.0000001) {
         state.respawnTimer = 0;
         state.heroHp = Math.max(state.heroHp, stats(state).maxHp);
@@ -304,12 +375,14 @@ export function advance(state, seconds, random = Math.random, reward = null) {
     const timers = [remaining, state.heroTimer, state.enemyTimer];
     if (state.blockTimer > 0) timers.push(state.blockTimer);
     if (state.blockCooldown > 0) timers.push(state.blockCooldown);
+    if (state.afterBlock > 0) timers.push(state.afterBlock);
     if (bossHeavy(state) && state.enemyTimer > BLOCK_WINDOW) timers.push(state.enemyTimer - BLOCK_WINDOW);
     const step = Math.min(...timers);
     remaining -= step;
     state.heroTimer = Math.max(0, state.heroTimer - step);
     state.enemyTimer = Math.max(0, state.enemyTimer - step);
     state.blockCooldown = Math.max(0, state.blockCooldown - step);
+    state.afterBlock = Math.max(0, state.afterBlock - step);
     const guarded = state.blockTimer > 0.0000001;
     state.blockTimer = Math.max(0, state.blockTimer - step);
     if (bossHeavy(state) && state.autoBlock && state.enemyTimer <= BLOCK_WINDOW + 0.0000001 && state.enemyTimer > 0.0000001) block(state);
@@ -322,7 +395,7 @@ export function advance(state, seconds, random = Math.random, reward = null) {
       state.enemyTimer = 0;
       const enemy = currentEnemy(state);
       const heavy = bossHeavy(state);
-      const damage = enemy.damage * (heavy ? 2 : 1);
+      const damage = enemyDamage(state, enemy, heavy);
       state.heroHp = Math.max(0, state.heroHp - (guarded || state.blockTimer > 0 ? Math.ceil(damage * 0.3) : damage));
       if (enemy.boss) state.bossAttack++;
       state.enemyTimer = enemy.speed;
@@ -359,17 +432,28 @@ export function restore(raw, now = Date.now()) {
   if (!raw || raw.version !== 1 || !Number.isFinite(raw.stage) || raw.stage < 0 || raw.stage >= 96) return null;
   const state = newGame(now);
   if (!Number.isFinite(raw.lastUpdate) || raw.lastUpdate < 0) return null;
-  if (!raw.upgrades || !UPGRADES.every(upgrade => Number.isInteger(raw.upgrades[upgrade.id]) && raw.upgrades[upgrade.id] >= 0 && raw.upgrades[upgrade.id] <= 1000)) return null;
+  if (!raw.upgrades || !UPGRADES.every(upgrade => !(upgrade.id in raw.upgrades) || Number.isInteger(raw.upgrades[upgrade.id]) && raw.upgrades[upgrade.id] >= 0 && raw.upgrades[upgrade.id] <= 1000)) return null;
+  if (!['attack', 'speed', 'health'].every(id => Number.isInteger(raw.upgrades[id]))) return null;
   if (!Number.isInteger(raw.level) || raw.level < 1 || !Number.isFinite(raw.gold) || raw.gold < 0 || !Number.isFinite(raw.xp) || raw.xp < 0) return null;
   if (!Number.isInteger(raw.cycle) || raw.cycle < 1 || !Number.isInteger(raw.stage) || !Number.isInteger(raw.enemyIndex) || raw.enemyIndex < 0 || raw.enemyIndex >= hordeSize) return null;
   for (const field of ['heroHp', 'enemyHp', 'heroTimer', 'enemyTimer', 'respawnTimer', 'deaths', 'totalKills', 'clearedHordes', 'lootId']) {
     if (!Number.isFinite(raw[field]) || raw[field] < 0) return null;
   }
   if (!Array.isArray(raw.inventory) || raw.inventory.length > MAX_INVENTORY || !raw.equipped || typeof raw.equipped !== 'object' || !Array.isArray(raw.log)) return null;
-  const validItem = item => item && Number.isInteger(item.id) && item.id > 0 && Object.hasOwn(SLOTS, item.slot) && RARITIES.some(entry => entry.id === item.rarity) && Number.isFinite(item.power) && item.power >= 0 && typeof item.name === 'string' && item.stat === (item.slot === 'weapon' ? 'attack' : item.slot === 'armor' ? 'health' : 'speed');
+  const validItem = item => item && Number.isInteger(item.id) && item.id > 0 && Object.hasOwn(SLOTS, item.slot) && RARITIES.some(entry => entry.id === item.rarity) && Number.isFinite(item.power) && item.power >= 0 && typeof item.name === 'string' && item.stat === (item.slot === 'weapon' ? 'attack' : item.slot === 'armor' ? 'health' : 'speed') && (item.effect === undefined || Object.hasOwn(EFFECTS, item.effect) && EFFECTS[item.effect].slot === item.slot);
   if (!raw.inventory.every(validItem) || new Set(raw.inventory.map(item => item.id)).size !== raw.inventory.length) return null;
   if (Object.entries(raw.equipped).some(([slot, id]) => !Object.hasOwn(SLOTS, slot) || !raw.inventory.some(item => item.slot === slot && item.id === id))) return null;
   for (const key of Object.keys(state)) if (key in raw && key !== 'offline') state[key] = raw[key];
+  state.upgrades = { ...state.upgrades };
+  for (const upgrade of UPGRADES) {
+    if (!(upgrade.id in raw.upgrades)) state.upgrades[upgrade.id] = 0;
+    if (!Number.isInteger(state.upgrades[upgrade.id]) || state.upgrades[upgrade.id] < 0 || state.upgrades[upgrade.id] > 1000) return null;
+  }
+  if (!state.killsByEnemy || !ENEMIES.every(enemy => Number.isInteger(state.killsByEnemy[enemy.id]) && state.killsByEnemy[enemy.id] >= 0)) return null;
+  if (!Array.isArray(state.claimedContracts) || !state.claimedContracts.every(key => typeof key === 'string' && CONTRACTS.some(contract => key === contract.id || contract.id === 'cycleBosses' && key.startsWith('cycleBosses:')))) return null;
+  if (typeof state.activeTitle !== 'string') return null;
+  if (typeof state.autoEquip !== 'boolean') return null;
+  if (!Number.isFinite(state.afterBlock) || state.afterBlock < 0) return null;
   if (!('frontier' in raw)) state.frontier = state.stage;
   if (!['farm', 'advance'].includes(state.mode) || !Number.isInteger(state.frontier) || state.frontier < state.stage || state.frontier >= 96) return null;
   if (!Array.isArray(state.bossWins) || !state.bossWins.every(key => typeof key === 'string' && /^\d+:\d+$/.test(key))) return null;

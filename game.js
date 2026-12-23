@@ -1,7 +1,10 @@
-import { ENEMIES, UPGRADES, SAVE_KEY, BOSS_LEVELS, BLOCK_WARNING, BLOCK_WINDOW, newGame, currentEnemy, xpNeeded, stats, upgradeCost, buyUpgrade, manualAttack, update, restore, hordeProgress, itemDetails, equipItem, setMode, riskAssessment, bossHeavy, canBlock, block } from './engine.js';
+import { ENEMIES, UPGRADES, EFFECTS, CONTRACTS, SAVE_KEY, BOSS_LEVELS, BLOCK_WARNING, BLOCK_WINDOW, newGame, currentEnemy, xpNeeded, stats, attackPower, itemScore, upgradeCost, buyUpgrade, manualAttack, update, restore, hordeProgress, itemDetails, equipItem, setMode, riskAssessment, bossHeavy, canBlock, block, contractProgress, contractKey, claimContract } from './engine.js';
+import { applySprite } from './sprites.js';
+import { pixelIcon } from './pixel-art.js';
+import { startPixelScene } from './pixel-scene.js';
 
 const $ = (id) => document.getElementById(id);
-const icon = (name) => `<svg aria-hidden="true"><use href="#i-${name}"></use></svg>`;
+const icon = (name) => pixelIcon(name);
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 const number = (value) => new Intl.NumberFormat('pt-BR', { notation: value >= 1000000 ? 'compact' : 'standard', maximumFractionDigits: value >= 1000000 ? 1 : 0 }).format(value);
 const time = (seconds) => {
@@ -32,6 +35,48 @@ let lastUiKey = '';
 let tab = 'items';
 let toastTimer;
 let manualTimer;
+let sceneKey = '';
+let sceneHp = null;
+let sceneKills = null;
+let heroVisual = 'idle';
+let enemyVisual = 'idle';
+let sceneTimer;
+
+function setSceneState(character, stateName) {
+  const hero = character === 'hero';
+  const element = $(hero ? 'hero-fighter' : 'enemy-fighter');
+  if (hero) heroVisual = stateName; else enemyVisual = stateName;
+  applySprite(element, hero ? 'hero' : currentEnemy(state).id, stateName);
+}
+
+function renderScene(enemy) {
+  const field = $('battlefield');
+  const key = `${state.cycle}:${state.stage}:${state.enemyIndex}`;
+  const enemyElement = $('enemy-fighter');
+  field.dataset.mode = state.mode;
+  field.classList.toggle('scene-paused', document.hidden || state.respawnTimer > 0);
+  if (sceneKey !== key) {
+    const defeated = sceneKills !== null && state.totalKills > sceneKills;
+    if (sceneKey) {
+      enemyElement.classList.remove('entering', 'leaving');
+      void enemyElement.offsetWidth;
+      enemyElement.classList.add('entering');
+    }
+    sceneKey = key;
+    sceneHp = state.enemyHp;
+    setSceneState('enemy', defeated ? 'death' : 'walk');
+    setSceneState('hero', 'walk');
+    clearTimeout(sceneTimer);
+    sceneTimer = setTimeout(() => { setSceneState('enemy', 'idle'); setSceneState('hero', 'idle'); }, 420);
+  } else if (sceneHp !== null && state.enemyHp < sceneHp) {
+    animateAttack();
+  }
+  sceneHp = state.enemyHp;
+  sceneKills = state.totalKills;
+  if (state.respawnTimer > 0) setSceneState('hero', 'death');
+  applySprite($('hero-fighter'), 'hero', heroVisual);
+  applySprite(enemyElement, enemy.id, enemyVisual);
+}
 
 function save() {
   if (!storageAvailable) return;
@@ -89,29 +134,31 @@ function setBar(id, value, max) {
 }
 
 function renderUpgrades() {
-  const previous = $('upgrades');
-  if (!previous.children.length) {
-    previous.innerHTML = UPGRADES.map(upgrade => `<div class="upgrade"><span class="upgrade-icon">${icon(upgrade.icon)}</span><div class="upgrade-info"><strong>${upgrade.name}</strong><small>${upgrade.description}</small></div><button class="upgrade-buy" data-upgrade="${upgrade.id}" aria-label="Comprar ${upgrade.name}"></button></div>`).join('');
-    previous.querySelectorAll('button').forEach(button => button.addEventListener('click', () => {
+  for (const [target, specialized] of [['upgrades', false], ['special-upgrades', true]]) {
+    const previous = $(target);
+    if (!previous.children.length) {
+      previous.innerHTML = UPGRADES.filter(upgrade => (['attack', 'speed', 'health'].includes(upgrade.id)) !== specialized).map(upgrade => `<div class="upgrade"><span class="upgrade-icon">${icon(upgrade.icon)}</span><div class="upgrade-info"><strong>${upgrade.name}</strong><small>${upgrade.description}</small></div><button class="upgrade-buy" data-upgrade="${upgrade.id}" aria-label="Comprar ${upgrade.name}"></button></div>`).join('');
+      previous.querySelectorAll('button').forEach(button => button.addEventListener('click', () => {
       const id = button.dataset.upgrade;
       if (buyUpgrade(state, id)) { save(); render(); }
-    }));
+      }));
+    }
+    previous.querySelectorAll('button').forEach(button => {
+      const id = button.dataset.upgrade;
+      const cost = upgradeCost(state, id);
+      const maxed = !Number.isFinite(cost) || id === 'speed' && stats(state).speed <= 0.45;
+      button.innerHTML = maxed ? 'MÁX' : `${icon('coin')} ${number(cost)}`;
+      button.disabled = maxed || state.gold < cost;
+      button.title = maxed ? 'Nível máximo atingido' : `Nível ${state.upgrades[id]} • Custo: ${number(cost)} ouro • ${UPGRADES.find(upgrade => upgrade.id === id).description}`;
+    });
   }
-  previous.querySelectorAll('button').forEach(button => {
-    const id = button.dataset.upgrade;
-    const cost = upgradeCost(state, id);
-    const maxed = id === 'speed' && stats(state).speed <= 0.45;
-    button.innerHTML = maxed ? 'MÁX' : `${icon('coin')} ${number(cost)}`;
-    button.disabled = maxed || state.gold < cost;
-    button.title = maxed ? 'Velocidade máxima atingida' : `Nível ${state.upgrades[id]} • Custo: ${number(cost)} ouro`;
-  });
 }
 
 function renderRoute(enemy) {
   const selected = ENEMIES.findIndex(entry => entry.id === enemy.id);
   const route = $('enemy-route');
   if (!route.children.length) {
-    route.innerHTML = ENEMIES.map(entry => `<article class="enemy-card" data-enemy="${entry.id}"><svg aria-hidden="true"><use href="#i-${entry.icon}"></use></svg><div><strong>${entry.name}</strong><small>${entry.title}</small></div></article>`).join('');
+    route.innerHTML = ENEMIES.map(entry => `<article class="enemy-card" data-enemy="${entry.id}">${pixelIcon(entry.icon, 'pixel-tile route-art')}<div><strong>${entry.name}</strong><small>${entry.title}</small></div></article>`).join('');
   }
   route.querySelectorAll('.enemy-card').forEach((card, index) => {
     card.classList.toggle('active', index === selected);
@@ -142,9 +189,12 @@ function renderStrategy(enemy) {
   const upcoming = state.mode === 'advance' && !enemy.milestone && state.stage < 95 ? state.stage + 1 : state.stage;
   const risk = riskAssessment(state, upcoming);
   $('risk').dataset.level = risk.label;
+  [...$('risk-meter').children].forEach((dot, index) => dot.classList.toggle('filled', index < (risk.label === 'Alto' ? 5 : risk.label === 'Médio' ? 3 : 1)));
   setText('risk-label', `Risco ${upcoming === state.stage ? 'da horda' : 'da próxima'}: ${risk.label}`);
   setText('risk-detail', `${risk.enemy.name} ${risk.enemy.level} • ${risk.enemy.maxHp} vida • ${risk.enemy.damage} dano${risk.enemy.boss ? ' • Chefe' : ''}`);
-  $('risk').title = `Dano previsto sem bloqueio: ${risk.incoming}; vida máxima: ${stats(state).maxHp}. ${state.mode === 'farm' ? 'Farmar concede 25% da experiência.' : 'Avançar concede experiência integral.'}`;
+  $('risk').title = `Dano previsto sem bloqueio: ${risk.incoming}; vida atual: ${Math.ceil(state.heroHp)} / ${stats(state).maxHp}. DPS estimado: ${risk.dps.toFixed(1)}. ${state.mode === 'farm' ? 'Farmar concede 25% da experiência.' : 'Avançar concede experiência integral.'}`;
+  setText('risk-summary', `${risk.dps.toFixed(1)} DPS • ${Math.ceil(state.heroHp)}/${stats(state).maxHp} vida`);
+  if (risk.enemy.boss) $('risk').title += ` Recompensa: ${number(risk.enemy.gold)} ouro e ${number(risk.enemy.xp)} XP${state.bossWins.includes(`${state.cycle}:${upcoming}`) ? '' : '; item raro ou melhor garantido na primeira vitória'}.`;
   $('retreat-note').hidden = !state.lastRetreat;
   setText('retreat-note', state.lastRetreat);
   $('auto-block').checked = state.autoBlock;
@@ -164,6 +214,7 @@ function renderStrategy(enemy) {
 
 function renderInventory() {
   const items = $('items');
+  $('auto-equip').checked = state.autoEquip;
   const inventoryKey = `${state.inventory.map(item => `${item.id}:${state.equipped[item.slot] === item.id}`).join(',')}:${state.inventory.length}`;
   if (items.dataset.key === inventoryKey) return;
   items.dataset.key = inventoryKey;
@@ -174,12 +225,53 @@ function renderInventory() {
   items.innerHTML = `<div class="item-list">${[...state.inventory].reverse().map(item => {
     const details = itemDetails(item);
     const equipped = state.equipped[item.slot] === item.id;
+    const current = state.inventory.find(entry => entry.id === state.equipped[item.slot]);
+    const difference = current && !equipped ? itemScore(item) - itemScore(current) : 0;
     const stat = item.stat === 'attack' ? 'dano' : item.stat === 'health' ? 'vida' : 'velocidade';
-    return `<div class="item" style="--item-color:${details.rarity.color}">${icon(details.icon)}<div><strong>${escapeHtml(item.name)}</strong><small>${details.rarity.name} • +${item.power}${item.stat === 'speed' ? '%' : ''} ${stat}</small></div><button data-item="${item.id}" ${equipped ? 'disabled' : ''}>${equipped ? 'Equipado' : 'Equipar'}</button></div>`;
+    const effect = EFFECTS[item.effect];
+    return `<div class="item" style="--item-color:${details.rarity.color}">${icon(details.icon)}<div><strong>${escapeHtml(item.name)}</strong><small>${details.rarity.name} • +${item.power}${item.stat === 'speed' ? '%' : ''} ${stat}</small>${effect ? `<small class="item-comparison">${effect.description}</small>` : ''}${difference ? `<small class="item-comparison">${difference > 0 ? '+' : ''}${difference} pontos de comparação</small>` : ''}</div><button data-item="${item.id}" ${equipped ? 'disabled' : ''}>${equipped ? 'Equipado' : 'Equipar'}</button></div>`;
   }).join('')}</div>`;
   items.querySelectorAll('button').forEach(button => button.addEventListener('click', () => {
     if (equipItem(state, Number(button.dataset.item))) { save(); render(); }
   }));
+}
+
+function renderDashboard() {
+  const general = $('general-stats');
+  const values = [
+    ['Hordas concluídas', state.clearedHordes],
+    ['Chefes vencidos', state.bossWins.length],
+    ['Horda desbloqueada', state.frontier + 1],
+    ['Modo atual', state.mode === 'farm' ? 'Farmar' : 'Avançar']
+  ];
+  const generalKey = values.map(([, value]) => value).join(':');
+  if (general.dataset.key !== generalKey) {
+    general.dataset.key = generalKey;
+    general.innerHTML = values.map(([label, value]) => `<div><span>${label}</span><strong>${typeof value === 'number' ? number(value) : value}</strong></div>`).join('');
+  }
+  const modifiers = $('modifiers');
+  const items = Object.values(state.equipped).map(id => state.inventory.find(item => item.id === id)).filter(Boolean);
+  const entries = [
+    ...UPGRADES.filter(upgrade => state.upgrades[upgrade.id] > 0).map(upgrade => [upgrade.name, `Nível ${state.upgrades[upgrade.id]}`]),
+    ...items.map(item => [item.name, `+${item.power}${item.stat === 'speed' ? '%' : ''} ${item.stat === 'attack' ? 'dano' : item.stat === 'health' ? 'vida' : 'velocidade'}`]),
+    ...items.filter(item => EFFECTS[item.effect]).map(item => [EFFECTS[item.effect].name, EFFECTS[item.effect].description])
+  ];
+  if (!entries.length) entries.push(['Nenhum modificador ativo', 'Compre melhorias ou equipe itens.']);
+  const modifierKey = JSON.stringify(entries);
+  if (modifiers.dataset.key !== modifierKey) {
+    modifiers.dataset.key = modifierKey;
+    modifiers.innerHTML = `<div class="modifier-list">${entries.map(([label, value]) => `<div><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`).join('')}</div>`;
+  }
+  const contracts = $('contracts');
+  const goals = CONTRACTS.map(contract => [contract.id, contract.name, contract.description, contractProgress(state, contract.id), contract.target, state.claimedContracts.includes(contractKey(state, contract.id)), contract.gold]);
+  const contractsKey = JSON.stringify(goals);
+  if (contracts.dataset.key !== contractsKey) {
+    contracts.dataset.key = contractsKey;
+    contracts.innerHTML = `<div class="contract-list">${goals.map(([id, label, description, progress, target, claimed, gold]) => `<div class="contract-row"><div><strong>${label}</strong><small>${description} +${gold} ouro.</small></div>${claimed ? '<span>Resgatado</span>' : progress >= target ? `<button data-contract="${id}">Resgatar</button>` : `<span>${progress} / ${target}</span>`}</div>`).join('')}</div>`;
+    contracts.querySelectorAll('button').forEach(button => button.addEventListener('click', () => {
+      if (claimContract(state, button.dataset.contract)) { save(); render(); toast('Contrato concluído! Ouro e título recebidos.'); }
+    }));
+  }
 }
 
 function renderLog() {
@@ -200,11 +292,16 @@ function render() {
   const horde = hordeProgress(state);
   const selected = ENEMIES.findIndex(entry => entry.id === enemy.id);
   setText('player-level', state.level);
+  setText('player-title', state.activeTitle || 'Sobrevivente');
   setText('hero-health', `${Math.ceil(state.heroHp)} / ${player.maxHp}`);
   setBar('hero-health-bar', state.heroHp, player.maxHp);
+  setText('battle-hero-health', `${Math.ceil(state.heroHp)} / ${player.maxHp}`);
+  setBar('battle-hero-bar', state.heroHp, player.maxHp);
+  setText('battle-hero-level', `Nível ${state.level} • ${number(state.xp)} / ${number(xpNeeded(state.level))} XP`);
+  setText('battle-hero-name', state.activeTitle || 'O Errante');
   setText('xp-text', `${number(state.xp)} / ${number(xpNeeded(state.level))}`);
   setBar('xp-bar', state.xp, xpNeeded(state.level));
-  setText('attack-stat', number(player.attack));
+  setText('attack-stat', number(attackPower(state, enemy)));
   setText('speed-stat', `${player.speed.toFixed(2)}s`);
   setText('kills-stat', number(state.totalKills));
   setText('cycle', String(state.cycle).padStart(2, '0'));
@@ -221,12 +318,13 @@ function render() {
   setText('route-count', `${String(state.stage + 1).padStart(2, '0')} / 96`);
   setText('combat-label', state.respawnTimer > 0 ? `Recuperando forças... ${Math.ceil(state.respawnTimer)}s` : state.mode === 'farm' ? 'Farmando • ouro e itens • 25% da XP' : enemy.boss ? `Chefe • 3× ouro e XP${state.bossWins.includes(`${state.cycle}:${state.stage}`) ? ' • marco já vencido' : ' • item garantido na primeira vitória'}` : 'O combate é automático');
   $('attack-button').disabled = state.respawnTimer > 0;
-  $('enemy-art').setAttribute('href', `#i-${enemy.icon}`);
-  $('enemy-avatar-art').setAttribute('href', `#i-${enemy.icon}`);
+  $('enemy-art').dataset.pixel = enemy.icon;
+  $('enemy-avatar-art').dataset.pixel = enemy.icon;
+  $('enemy-fighter').dataset.enemy = enemy.id;
   $('enemy-avatar').style.borderColor = enemy.color;
   $('enemy-avatar').style.background = `${enemy.color}25`;
   const battlefield = $('battlefield');
-  battlefield.style.filter = selected === 1 ? 'hue-rotate(72deg) saturate(.72)' : selected === 2 ? 'hue-rotate(-28deg) saturate(.8)' : '';
+  battlefield.dataset.theme = enemy.id;
   const key = `${horde.defeated}:${state.stage}:${state.cycle}`;
   if (lastUiKey !== key) {
     lastUiKey = key;
@@ -234,6 +332,8 @@ function render() {
   }
   renderRoute(enemy);
   renderStrategy(enemy);
+  renderScene(enemy);
+  renderDashboard();
   renderUpgrades();
   renderInventory();
   renderLog();
@@ -249,16 +349,17 @@ function animateAttack() {
   });
   hero.classList.add('hit');
   enemy.classList.add('hurt');
-  damage.textContent = `−${number(stats(state).attack)}`;
+  damage.textContent = `−${number(attackPower(state))}`;
   damage.classList.add('show');
+  setSceneState('hero', 'attack');
+  setSceneState('enemy', 'hit');
+  clearTimeout(sceneTimer);
+  sceneTimer = setTimeout(() => { setSceneState('enemy', 'idle'); setSceneState('hero', 'idle'); }, 280);
 }
 
 function attackNow() {
   refresh();
-  const before = state.enemyHp;
-  const beforeStage = state.stage;
   if (manualAttack(state)) {
-    if (before !== state.enemyHp || beforeStage !== state.stage) animateAttack();
     render();
     clearTimeout(manualTimer);
     manualTimer = setTimeout(save, 150);
@@ -267,7 +368,12 @@ function attackNow() {
 
 function defendNow() {
   refresh();
-  if (block(state)) { save(); render(); }
+  if (block(state)) {
+    setSceneState('hero', 'block');
+    clearTimeout(sceneTimer);
+    sceneTimer = setTimeout(() => setSceneState('hero', 'idle'), 350);
+    save(); render();
+  }
 }
 
 function setTab(value) {
@@ -286,7 +392,12 @@ $('mode-farm').addEventListener('click', () => { if (setMode(state, 'farm')) { s
 $('mode-advance').addEventListener('click', () => { if (setMode(state, 'advance')) { save(); render(); } });
 $('defend-button').addEventListener('click', defendNow);
 $('auto-block').addEventListener('change', event => { state.autoBlock = event.target.checked; save(); render(); });
-$('battlefield').addEventListener('click', attackNow);
+$('auto-equip').addEventListener('change', event => { state.autoEquip = event.target.checked; save(); render(); });
+$('battlefield').addEventListener('click', event => {
+  if (!event.target.closest('button, label, input, a')) attackNow();
+});
+$('battle-skills').addEventListener('click', () => document.querySelector('.ability-panel').scrollIntoView({ behavior: 'smooth', block: 'start' }));
+$('battle-items').addEventListener('click', () => { setTab('items'); document.querySelector('.inventory-panel').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 $('help-button').addEventListener('click', () => $('help-dialog').showModal());
 $('help-close').addEventListener('click', () => $('help-dialog').close());
 $('help-ok').addEventListener('click', () => $('help-dialog').close());
@@ -318,6 +429,7 @@ window.addEventListener('pageshow', () => { refresh(); save(); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { refresh(); save(); }
   else { refresh(); save(); }
+  $('battlefield').classList.toggle('scene-paused', document.hidden || state.respawnTimer > 0);
 });
 window.addEventListener('storage', event => {
   if (event.key === SAVE_KEY && event.newValue) {
@@ -339,6 +451,7 @@ setInterval(() => {
 connection();
 refresh();
 save();
+startPixelScene($('pixel-scene'), $('battlefield'));
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname))) {
   window.addEventListener('load', () => {

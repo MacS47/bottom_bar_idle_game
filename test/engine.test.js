@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ENEMIES, UPGRADES, MAX_INVENTORY, BOSS_LEVELS, BLOCK_COOLDOWN, newGame, currentEnemy, stats, xpNeeded, upgradeCost, buyUpgrade, attack, manualAttack, advance, update, restore, hordeProgress, equipItem, setMode, riskAssessment, bossHeavy, canBlock, block } from '../engine.js';
+import { ENEMIES, UPGRADES, MAX_INVENTORY, BOSS_LEVELS, BLOCK_COOLDOWN, EFFECTS, CONTRACTS, newGame, currentEnemy, stats, xpNeeded, upgradeCost, buyUpgrade, attack, manualAttack, advance, update, restore, hordeProgress, equipItem, setMode, riskAssessment, bossHeavy, canBlock, block, attackPower, enemyDamage, itemScore, hasEffect, contractProgress, claimContract } from '../engine.js';
 
 const random = (seed = 13) => () => {
   seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -72,7 +72,7 @@ test('upgrades change combat, spend gold, and have increasing costs', () => {
   assert.equal(stats(state).speed, 0.45);
   assert.equal(buyUpgrade(state, 'speed'), false);
   assert.equal(upgradeCost(state, 'invalid'), Infinity);
-  assert.equal(UPGRADES.length, 3);
+  assert.equal(UPGRADES.length, 8);
 });
 
 test('automatic attacks and manual attacks honor timing and do not hit during respawn', () => {
@@ -339,4 +339,112 @@ test('risk describes future horde and save migration preserves frontier and mode
   assert.equal(migrated.autoBlock, false);
   assert.deepEqual(migrated.bossWins, []);
   assert.equal(restore({ ...state, bossWins: [1] }), null);
+});
+
+test('specializations apply only to their enemy and caps stop purchases', () => {
+  const state = newGame(0);
+  state.gold = 1000000;
+  assert.equal(buyUpgrade(state, 'goblinHunter'), true);
+  assert.equal(attackPower(state, currentEnemy(state)), 7);
+  state.stage = 32;
+  assert.equal(attackPower(state, currentEnemy(state)), 6);
+  assert.equal(buyUpgrade(state, 'elfHunter'), true);
+  assert.equal(attackPower(state, currentEnemy(state)), 7);
+  for (let i = 0; i < 8; i++) buyUpgrade(state, 'resistance');
+  assert.equal(state.upgrades.resistance, 8);
+  assert.equal(buyUpgrade(state, 'resistance'), false);
+  assert.equal(upgradeCost(state, 'resistance'), Infinity);
+});
+
+test('equipment effects apply to farming, elves and a three-second counterattack', () => {
+  const state = newGame(0);
+  state.mode = 'farm';
+  state.inventory = [
+    { id: 1, slot: 'charm', stat: 'speed', power: 2, rarity: 'rare', name: 'Teste', effect: 'farmGold' },
+    { id: 2, slot: 'armor', stat: 'health', power: 8, rarity: 'rare', name: 'Teste', effect: 'elfGuard' },
+    { id: 3, slot: 'weapon', stat: 'attack', power: 3, rarity: 'rare', name: 'Teste', effect: 'blockDamage' }
+  ];
+  state.equipped = { charm: 1, armor: 2, weapon: 3 };
+  assert.equal(hasEffect(state, 'farmGold'), true);
+  assert.equal(itemScore(state.inventory[0]), 10);
+  state.enemyHp = 1;
+  attack(state, () => 0.95);
+  assert.equal(state.gold, 5);
+  state.stage = 32;
+  assert.equal(enemyDamage(state, currentEnemy(state)), Math.round(currentEnemy(state).damage * 0.85));
+  state.afterBlock = 3;
+  assert.equal(attackPower(state), Math.round(stats(state).attack * 1.25));
+  assert.equal(attackPower(state, currentEnemy(state), false), stats(state).attack);
+  state.afterBlock = 0;
+  assert.equal(attackPower(state), stats(state).attack);
+  assert.equal(EFFECTS.farmGold.slot, 'charm');
+});
+
+test('recovery and resistance influence combat without changing base progression', () => {
+  const state = newGame(0);
+  state.upgrades.recovery = 2;
+  state.heroHp = 1;
+  state.enemyIndex = 4;
+  state.enemyHp = 1;
+  attack(state, () => 0.95);
+  assert.equal(state.heroHp, 1 + Math.ceil(stats(state).maxHp * 0.35));
+  state.upgrades.resistance = 2;
+  const enemy = { ...currentEnemy(state), damage: 10 };
+  assert.equal(enemyDamage(state, enemy, true), 17);
+  assert.equal(enemyDamage(state, enemy, false), 10);
+});
+
+test('contracts can be claimed once, reward titles, and repeat per cycle when applicable', () => {
+  const state = newGame(0);
+  assert.equal(claimContract(state, 'firstBoss'), false);
+  state.bossWins = ['1:7', '1:15', '1:23'];
+  assert.equal(contractProgress(state, 'firstBoss'), 1);
+  assert.equal(contractProgress(state, 'cycleBosses'), 3);
+  assert.equal(claimContract(state, 'firstBoss'), true);
+  assert.equal(state.gold, 100);
+  assert.equal(state.activeTitle, 'Caçador de chefes');
+  assert.equal(claimContract(state, 'firstBoss'), false);
+  assert.equal(claimContract(state, 'cycleBosses'), true);
+  assert.equal(state.gold, 350);
+  state.cycle = 2;
+  assert.equal(contractProgress(state, 'cycleBosses'), 0);
+  state.bossWins.push('2:7', '2:15', '2:23');
+  assert.equal(claimContract(state, 'cycleBosses'), true);
+  state.killsByEnemy.orc = 10;
+  assert.equal(contractProgress(state, 'orcs'), 10);
+  assert.equal(claimContract(state, 'orcs'), true);
+  assert.equal(CONTRACTS.length, 3);
+});
+
+test('migration adds missing upgrades and counters while preserving equipped legacy items', () => {
+  const state = newGame(0);
+  const raw = JSON.parse(JSON.stringify(state));
+  raw.upgrades = { attack: 2, speed: 0, health: 1 };
+  delete raw.killsByEnemy;
+  delete raw.claimedContracts;
+  delete raw.activeTitle;
+  delete raw.afterBlock;
+  raw.inventory = [{ id: 1, slot: 'weapon', stat: 'attack', power: 3, rarity: 'common', name: 'Antiga' }];
+  raw.equipped.weapon = 1;
+  const restored = restore(raw, 1000);
+  assert.equal(restored.upgrades.attack, 2);
+  assert.equal(restored.upgrades.elfHunter, 0);
+  assert.deepEqual(restored.killsByEnemy, { goblin: 0, elf: 0, orc: 0 });
+  assert.deepEqual(restored.claimedContracts, []);
+  assert.equal(restored.inventory[0].effect, undefined);
+  assert.equal(restored.equipped.weapon, 1);
+  assert.equal(raw.upgrades.elfHunter, undefined);
+  assert.equal(restored.autoEquip, true);
+  assert.equal(restore({ ...state, inventory: [{ id: 1, slot: 'weapon', stat: 'attack', power: 3, rarity: 'common', name: 'Inválida', effect: 'farmGold' }] }), null);
+});
+
+test('auto-equipment can be disabled without losing guaranteed drops', () => {
+  const state = newGame(0);
+  state.autoEquip = false;
+  state.upgrades.attack = 100;
+  for (let i = 0; i < 3; i++) attack(state, () => 0.95);
+  assert.equal(state.inventory.length, 1);
+  assert.equal(state.equipped.weapon, undefined);
+  assert.equal(equipItem(state, state.inventory[0].id), true);
+  assert.equal(state.equipped.weapon, state.inventory[0].id);
 });
