@@ -11,7 +11,7 @@ createServer(async (request, response) => {
   try {
     const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
     const file = pathname === '/' ? 'index.html' : pathname.slice(1);
-    if (!['index.html', 'styles.css', 'game.js', 'engine.js', 'sprites.js', 'pixel-art.js', 'pixel-scene.js', 'sw.js', 'manifest.webmanifest', 'kenney_micro-roguelike/Tilemap/colored_tilemap_packed.png'].includes(file) && !/^assets\/(?:fonts\/)?[a-zA-Z0-9_.-]+\.(png|webp|svg|woff2|txt)$/.test(file)) {
+    if (!['index.html', 'styles.css', 'game.js', 'engine.js', 'ui.js', 'cards.js', 'battle-view.js', 'scene-controller.js', 'sprites.js', 'pixel-art.js', 'pixel-scene.js', 'sw.js', 'manifest.webmanifest', 'kenney_micro-roguelike/Tilemap/colored_tilemap_packed.png'].includes(file) && !/^assets\/(?:fonts\/)?[a-zA-Z0-9_.-]+\.(png|webp|svg|woff2|txt)$/.test(file)) {
       response.writeHead(404).end('Not found');
       return;
     }

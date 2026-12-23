@@ -1,11 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ENEMIES, UPGRADES, MAX_INVENTORY, BOSS_LEVELS, BLOCK_COOLDOWN, EFFECTS, CONTRACTS, newGame, currentEnemy, stats, xpNeeded, upgradeCost, buyUpgrade, attack, manualAttack, advance, update, restore, hordeProgress, equipItem, setMode, riskAssessment, bossHeavy, canBlock, block, attackPower, enemyDamage, itemScore, hasEffect, contractProgress, claimContract } from '../engine.js';
+import { ENEMIES, UPGRADES, MAX_INVENTORY, BOSS_LEVELS, BLOCK_COOLDOWN, EFFECTS, CONTRACTS, BALANCE, newGame, currentEnemy, stats, xpNeeded, upgradeCost, buyUpgrade, availableUpgrades, attack, manualAttack, advance, update, restore, hordeProgress, equipItem, setMode, riskAssessment, bossHeavy, canBlock, block, attackPower, enemyDamage, itemScore, hasEffect, contractProgress, claimContract, globalLevel, scalingFactor, combatMetrics, goldPerMinute } from '../engine.js';
 
 const random = (seed = 13) => () => {
   seed = (seed * 1664525 + 1013904223) >>> 0;
   return seed / 4294967296;
 };
+
+function defeat(state, luck = () => 0.95) {
+  const kills = state.totalKills;
+  for (let i = 0; i < 10 && state.totalKills === kills; i++) attack(state, luck);
+  assert.equal(state.totalKills, kills + 1);
+}
 
 test('three enemies each have 32 levels, in order, and cycle infinitely', () => {
   const state = newGame(0);
@@ -15,7 +21,8 @@ test('three enemies each have 32 levels, in order, and cycle infinitely', () => 
     const enemy = currentEnemy(state);
     assert.equal(enemy.id, ENEMIES[Math.floor(index / 32)].id);
     assert.equal(enemy.level, index % 32 + 1);
-    if (index % 32 > 0) assert.ok(enemy.maxHp > currentEnemy({ ...state, stage: index - 1 }).maxHp);
+    if (index % 32 > 0) assert.ok(enemy.maxHp >= currentEnemy({ ...state, stage: index - 1 }, index - 1).maxHp);
+    if (index % 32 > 3) assert.ok(enemy.maxHp > currentEnemy({ ...state, stage: index - 4 }, index - 4).maxHp);
   }
   state.stage = 95;
   state.enemyIndex = 4;
@@ -35,9 +42,10 @@ test('three enemies each have 32 levels, in order, and cycle infinitely', () => 
 test('each horde contains five enemies and awards gold and XP for each kill', () => {
   const state = newGame(0);
   state.upgrades.attack = 10;
+  state.enemyHp = currentEnemy(state).maxHp;
   for (let i = 0; i < 5; i++) {
     assert.deepEqual(hordeProgress(state), { current: i + 1, size: 5, defeated: i });
-    attack(state, random());
+    defeat(state, random());
   }
   assert.equal(state.totalKills, 5);
   assert.equal(state.gold, 20);
@@ -78,9 +86,9 @@ test('upgrades change combat, spend gold, and have increasing costs', () => {
 test('automatic attacks and manual attacks honor timing and do not hit during respawn', () => {
   const state = newGame(0);
   advance(state, 0.01, random());
-  assert.equal(state.enemyHp, 11);
+  assert.equal(state.enemyHp, 18);
   assert.equal(state.heroHp, 65);
-  advance(state, 2.9, random());
+  advance(state, 4.36, random());
   assert.equal(state.totalKills, 1);
   assert.equal(manualAttack(state, 1000, random()), true);
   assert.equal(manualAttack(state, 1100, random()), false);
@@ -117,7 +125,7 @@ test('enemy retaliation, recovery and retreat do not erase rewards', () => {
 test('loot is guaranteed early, automatically equipped, and manually replaceable', () => {
   const state = newGame(0);
   state.upgrades.attack = 100;
-  for (let i = 0; i < 3; i++) attack(state, () => 0.95);
+  for (let i = 0; i < 3; i++) defeat(state);
   assert.equal(state.inventory.length, 1);
   const first = state.inventory[0];
   assert.equal(first.slot, 'weapon');
@@ -205,11 +213,11 @@ test('farm repeats safely at 25 percent XP; advance resumes frontier without los
   assert.equal(setMode(state, 'farm'), true);
   assert.equal(state.stage, 6);
   assert.equal(state.frontier, 7);
-  for (let i = 0; i < 10; i++) attack(state, () => 0.95);
+  for (let i = 0; i < 10; i++) defeat(state);
   assert.equal(state.stage, 6);
   assert.equal(state.clearedHordes, 2);
-  assert.equal(state.xp, Math.max(1, Math.floor(currentEnemy(state).xp * 0.25)) * 10 - xpNeeded(1));
-  assert.equal(state.level, 2);
+  assert.equal(state.xp, Math.max(1, Math.floor(currentEnemy(state).xp * 0.25)) * 10);
+  assert.equal(state.level, 1);
   assert.ok(state.gold > 0);
   assert.equal(setMode(state, 'advance'), true);
   assert.equal(state.stage, 7);
@@ -442,9 +450,103 @@ test('auto-equipment can be disabled without losing guaranteed drops', () => {
   const state = newGame(0);
   state.autoEquip = false;
   state.upgrades.attack = 100;
-  for (let i = 0; i < 3; i++) attack(state, () => 0.95);
+  for (let i = 0; i < 3; i++) defeat(state);
   assert.equal(state.inventory.length, 1);
   assert.equal(state.equipped.weapon, undefined);
   assert.equal(equipItem(state, state.inventory[0].id), true);
   assert.equal(state.equipped.weapon, state.inventory[0].id);
+});
+
+test('global scaling is continuous and independent for enemy attributes and rewards', () => {
+  assert.deepEqual([globalLevel(1, 0), globalLevel(1, 32), globalLevel(1, 64), globalLevel(2, 0)], [1, 33, 65, 97]);
+  assert.equal(scalingFactor('hp', 97), 6);
+  assert.equal(scalingFactor('damage', 97), 2.5);
+  assert.equal(scalingFactor('gold', 97), 3);
+  assert.equal(scalingFactor('xp', 97), 2);
+  const state = newGame(0);
+  const goblin = currentEnemy(state);
+  assert.deepEqual([goblin.maxHp, goblin.damage, goblin.gold, goblin.xp], [24, 3, 4, 8]);
+  for (const stage of [1, 31, 32, 63, 64, 95]) {
+    const enemy = currentEnemy(state, stage);
+    const next = currentEnemy({ ...state, cycle: 2 }, stage);
+    assert.ok(Math.abs(next.maxHp - enemy.maxHp * 6) / next.maxHp < 0.02);
+    assert.ok(Math.abs(next.gold - enemy.gold * 3) <= 3);
+    assert.ok(Math.abs(next.xp - enemy.xp * 2) <= 3);
+  }
+});
+
+test('enemy resistance prevents one-hit kills while preserving damage from purchases and gear', () => {
+  const state = newGame(0);
+  assert.equal(combatMetrics(state).hitsToKill, 4);
+  state.enemyHp -= 6;
+  state.gold = 1000;
+  buyUpgrade(state, 'attack');
+  assert.equal(state.enemyHp, 18);
+  assert.equal(combatMetrics(state).hitsToKill, 3);
+  state.inventory = [{ id: 1, slot: 'weapon', stat: 'attack', power: 100, rarity: 'common', name: 'Teste' }];
+  equipItem(state, 1);
+  assert.equal(combatMetrics(state).hitsToKill, 2);
+  state.stage = 7;
+  state.enemyIndex = 4;
+  assert.ok(combatMetrics(state).hitsToKill >= BALANCE.minimumHits.boss);
+});
+
+test('manual attacks increase DPS temporarily, stack with a cap and expire without affecting risk', () => {
+  const state = newGame(0);
+  const baseline = combatMetrics(state).dps;
+  const risk = riskAssessment(state);
+  assert.equal(manualAttack(state, 1000, () => 0.95), true);
+  assert.equal(state.manualBoost, 1);
+  assert.equal(combatMetrics(state).dps, 7.5 / stats(state).speed);
+  assert.equal(riskAssessment(state).dps, risk.dps);
+  for (let i = 2; i <= 5; i++) manualAttack(state, 1000 + (i - 1) * 300, () => 0.95);
+  assert.equal(state.manualBoost, 4);
+  assert.equal(combatMetrics(state).dps, 12 / stats(state).speed);
+  advance(state, 3, () => 0.95);
+  assert.equal(state.manualBoost, 0);
+  assert.equal(combatMetrics(state).dps, attackPower(state, currentEnemy(state), false) / stats(state).speed);
+  assert.ok(combatMetrics(state).dps >= baseline);
+  assert.equal(manualAttack(state, 3000, () => 0.95), true);
+  const restored = restore(JSON.parse(JSON.stringify(state)), 7000);
+  assert.equal(restored.manualBoost, 0);
+});
+
+test('economy and availability account for purchases, caps and contracts', () => {
+  const state = newGame(0);
+  assert.deepEqual([availableUpgrades(state, false), availableUpgrades(state, true)], [0, 0]);
+  state.gold = 15;
+  assert.deepEqual([availableUpgrades(state, false), availableUpgrades(state, true)], [1, 0]);
+  state.gold = 100;
+  assert.deepEqual([availableUpgrades(state, false), availableUpgrades(state, true)], [3, 5]);
+  state.upgrades.resistance = 8;
+  assert.equal(availableUpgrades(state, true), 4);
+  assert.equal(goldPerMinute(0, 0), 0);
+  assert.equal(goldPerMinute(120, 120), 60);
+  state.enemyHp = 1;
+  attack(state, () => 0.95);
+  assert.equal(state.goldEarned, 4);
+  state.bossWins = ['1:7'];
+  claimContract(state, 'firstBoss');
+  assert.equal(state.goldEarned, 104);
+  state.heroTimer = 100;
+  state.enemyTimer = 100;
+  advance(state, 60, () => 0.95);
+  assert.equal(state.playTime, 60);
+  assert.equal(goldPerMinute(state.goldEarned, state.playTime), 104);
+});
+
+test('legacy balance migration preserves current damage and starts an economy baseline', () => {
+  const state = newGame(0);
+  state.enemyHp = 11;
+  state.gold = 90;
+  const raw = JSON.parse(JSON.stringify(state));
+  for (const key of ['balanceVersion', 'goldEarned', 'playTime', 'manualBoost', 'manualBoostTimer']) delete raw[key];
+  const migrated = restore(raw, 1000);
+  assert.equal(migrated.enemyHp, 18);
+  assert.equal(migrated.goldEarned, 90);
+  assert.equal(migrated.playTime, 0);
+  assert.equal(migrated.manualBoost, 0);
+  const metrics = combatMetrics(migrated);
+  assert.equal(metrics.timeToKill, metrics.hitsToKill * stats(migrated).speed);
+  assert.equal(metrics.survivalTime, metrics.hitsToDefeatPlayer * currentEnemy(migrated).speed);
 });

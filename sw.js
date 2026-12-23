@@ -1,5 +1,5 @@
-const CACHE = 'horda-eterna-v8';
-const FILES = ['./', './index.html', './styles.css', './game.js', './engine.js', './sprites.js', './pixel-art.js', './pixel-scene.js', './assets/icon.png', './manifest.webmanifest', './kenney_micro-roguelike/Tilemap/colored_tilemap_packed.png', './assets/fonts/pixelify-latin.woff2', './assets/fonts/pixelify-latin-ext.woff2'];
+const CACHE = 'horda-eterna-v14';
+const FILES = ['./', './index.html', './styles.css', './game.js', './engine.js', './ui.js', './cards.js', './battle-view.js', './scene-controller.js', './sprites.js', './pixel-art.js', './pixel-scene.js', './assets/icon.png', './manifest.webmanifest', './kenney_micro-roguelike/Tilemap/colored_tilemap_packed.png', './assets/fonts/silkscreen-latin.woff2', './assets/fonts/silkscreen-latin-ext.woff2'];
 
 function network(request) {
   const controller = new AbortController();
